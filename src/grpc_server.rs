@@ -27,6 +27,41 @@ impl PaymentService for MyPaymentService {
     }
 }
 
+#[derive(Default)]
+pub struct MyTransactionService {}
+
+#[tonic::async_trait]
+impl TransactionService for MyTransactionService {
+    type GetTransactionHistoryStream = ReceiverStream<Result<TransactionResponse, Status>>;
+
+    async fn get_transaction_history(
+        &self,
+        request: Request<TransactionRequest>,
+    ) -> Result<Response<Self::GetTransactionHistoryStream>, Status> {
+        println!("Received transaction history request: {:?}", request);
+
+        let (tx, rx): (Sender<Result<TransactionResponse, Status>>, Receiver<Result<TransactionResponse, Status>>) = mpsc::channel(4);
+
+        tokio::spawn(async move {
+            for i in 0..30 { // Simulate sending 30 transaction records
+                if tx.send(Ok(TransactionResponse {
+                    transaction_id: format!("trans_{}", i),
+                    status: "Completed".to_string(),
+                    amount: 100.0,
+                    timestamp: "2022-01-01T12:00:00Z".to_string(),
+                })).await.is_err() {
+                    break;
+                }
+                if i % 10 == 9 {
+                    tokio::time::sleep(tokio::time::Duration::from_secs(1)).await;
+                }
+            }
+        });
+
+        Ok(Response::new(ReceiverStream::new(rx)))
+    }
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let addr = "[::1]:50051".parse()?;
